@@ -156,7 +156,18 @@ func diagnosePod(pod *corev1.Pod) *Diagnosis {
 			Recommendation: "No action required.",
 			Severity:       "Info",
 		}
+	case corev1.PodPending:
+		return diagnosePending(pod)
 	default:
+		if cond := podCondition(pod, corev1.PodReady); cond != nil && cond.Status == corev1.ConditionFalse &&
+			pod.Status.Phase == corev1.PodRunning {
+			return &Diagnosis{
+				Reason:         "NotReady",
+				Message:        messageOrDefault(cond.Message, "The pod is running but is not ready to serve traffic."),
+				Recommendation: "Check readiness probes and container logs to find out why the pod is not ready.",
+				Severity:       "Warning",
+			}
+		}
 		return &Diagnosis{
 			Reason:         "Healthy",
 			Message:        "All containers are healthy and the pod is running normally.",
@@ -164,6 +175,32 @@ func diagnosePod(pod *corev1.Pod) *Diagnosis {
 			Severity:       "Info",
 		}
 	}
+}
+
+func diagnosePending(pod *corev1.Pod) *Diagnosis {
+	if cond := podCondition(pod, corev1.PodScheduled); cond != nil && cond.Status == corev1.ConditionFalse {
+		return &Diagnosis{
+			Reason:         messageOrDefault(cond.Reason, "Unschedulable"),
+			Message:        messageOrDefault(cond.Message, "The pod could not be scheduled onto a node."),
+			Recommendation: "Check node capacity, taints, affinity rules and resource requests for the pod.",
+			Severity:       "Warning",
+		}
+	}
+	return &Diagnosis{
+		Reason:         "Pending",
+		Message:        "The pod has been accepted but its containers have not started yet.",
+		Recommendation: "Wait for the pod to start; if it stays pending, check the pod events.",
+		Severity:       "Info",
+	}
+}
+
+func podCondition(pod *corev1.Pod, condType corev1.PodConditionType) *corev1.PodCondition {
+	for i := range pod.Status.Conditions {
+		if pod.Status.Conditions[i].Type == condType {
+			return &pod.Status.Conditions[i]
+		}
+	}
+	return nil
 }
 
 func buildHealthReportStatus(pod *corev1.Pod, diagnosis *Diagnosis) observabilityv1alpha1.HealthReportStatus {
@@ -179,20 +216,16 @@ func buildHealthReportStatus(pod *corev1.Pod, diagnosis *Diagnosis) observabilit
 
 	restartCount := int32(0)
 	for _, container := range pod.Status.InitContainerStatuses {
-		if container.RestartCount > restartCount {
-			restartCount = container.RestartCount
-		}
+		restartCount += container.RestartCount
 	}
 	for _, container := range pod.Status.ContainerStatuses {
-		if container.RestartCount > restartCount {
-			restartCount = container.RestartCount
-		}
+		restartCount += container.RestartCount
 	}
 	status.RestartCount = restartCount
 	status.LastUpdated = metav1.Now()
 
 	readyStatus := metav1.ConditionTrue
-	if diagnosis.Severity != "Info" {
+	if diagnosis.Reason != "Healthy" {
 		readyStatus = metav1.ConditionFalse
 	}
 	status.Conditions = []metav1.Condition{{
@@ -236,13 +269,15 @@ func hasOwnerReference(owners []metav1.OwnerReference, pod *corev1.Pod) bool {
 }
 
 func healthReportStatusEquivalent(a, b observabilityv1alpha1.HealthReportStatus) bool {
-	left := a
-	right := b
+	left := *a.DeepCopy()
+	right := *b.DeepCopy()
 	left.LastUpdated = metav1.Time{}
 	right.LastUpdated = metav1.Time{}
-	if len(left.Conditions) > 0 && len(right.Conditions) > 0 {
-		left.Conditions[0].LastTransitionTime = metav1.Time{}
-		right.Conditions[0].LastTransitionTime = metav1.Time{}
+	for i := range left.Conditions {
+		left.Conditions[i].LastTransitionTime = metav1.Time{}
+	}
+	for i := range right.Conditions {
+		right.Conditions[i].LastTransitionTime = metav1.Time{}
 	}
 	return reflect.DeepEqual(left, right)
 }
@@ -251,6 +286,7 @@ func healthReportStatusEquivalent(a, b observabilityv1alpha1.HealthReportStatus)
 func (r *HealthReportReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&corev1.Pod{}).
+		Owns(&observabilityv1alpha1.HealthReport{}).
 		Named("healthreport").
 		Complete(r)
 }

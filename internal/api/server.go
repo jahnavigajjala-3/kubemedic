@@ -24,7 +24,7 @@ type HealthReportSummary struct {
 	Diagnosis      string             `json:"diagnosis,omitempty"`
 	Message        string             `json:"message,omitempty"`
 	RestartCount   int32              `json:"restartCount,omitempty"`
-	LastUpdated    metav1.Time        `json:"lastUpdated,omitempty"`
+	LastUpdated    *metav1.Time       `json:"lastUpdated,omitempty"`
 	Recommendation string             `json:"recommendation,omitempty"`
 	Severity       string             `json:"severity,omitempty"`
 	Conditions     []metav1.Condition `json:"conditions,omitempty"`
@@ -155,6 +155,11 @@ func (s *Server) getHealthReport(ctx context.Context, namespace, name string) (o
 }
 
 func toSummary(report observabilityv1alpha1.HealthReport) HealthReportSummary {
+	var lastUpdated *metav1.Time
+	if !report.Status.LastUpdated.IsZero() {
+		t := report.Status.LastUpdated
+		lastUpdated = &t
+	}
 	return HealthReportSummary{
 		Namespace:      report.Namespace,
 		PodName:        report.Spec.PodName,
@@ -162,7 +167,7 @@ func toSummary(report observabilityv1alpha1.HealthReport) HealthReportSummary {
 		Diagnosis:      report.Status.Diagnosis,
 		Message:        report.Status.Message,
 		RestartCount:   report.Status.RestartCount,
-		LastUpdated:    report.Status.LastUpdated,
+		LastUpdated:    lastUpdated,
 		Recommendation: report.Status.Recommendation,
 		Severity:       report.Status.Severity,
 		Conditions:     report.Status.Conditions,

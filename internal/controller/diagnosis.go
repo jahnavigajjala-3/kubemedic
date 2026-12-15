@@ -16,6 +16,14 @@ func diagnoseContainer(container corev1.ContainerStatus) *Diagnosis {
 		waiting := container.State.Waiting
 		switch waiting.Reason {
 		case "CrashLoopBackOff":
+			if last := container.LastTerminationState.Terminated; last != nil && last.Reason == "OOMKilled" {
+				return &Diagnosis{
+					Reason:         waiting.Reason,
+					Message:        "The container is crash looping because it was OOMKilled after exceeding its memory limit.",
+					Recommendation: "Increase the container memory limit or investigate memory pressure and optimize memory usage.",
+					Severity:       "Critical",
+				}
+			}
 			return &Diagnosis{
 				Reason:         waiting.Reason,
 				Message:        messageOrDefault(waiting.Message, "Container is restarting repeatedly and has not become healthy."),
@@ -60,7 +68,7 @@ func diagnoseContainer(container corev1.ContainerStatus) *Diagnosis {
 		default:
 			if waiting.Reason != "PodInitializing" && waiting.Reason != "ContainerCreating" && waiting.Reason != "Running" && waiting.Reason != "Completed" {
 				return &Diagnosis{
-					Reason:         waiting.Reason,
+					Reason:         reasonOrDefault(waiting.Reason, "Waiting"),
 					Message:        messageOrDefault(waiting.Message, "Container is waiting in a non-ready state."),
 					Recommendation: "Inspect pod events and container logs to identify why the container is waiting.",
 					Severity:       "Info",
@@ -91,7 +99,7 @@ func diagnoseContainer(container corev1.ContainerStatus) *Diagnosis {
 		default:
 			if terminated.ExitCode != 0 {
 				return &Diagnosis{
-					Reason:         terminated.Reason,
+					Reason:         reasonOrDefault(terminated.Reason, "Error"),
 					Message:        messageOrDefault(terminated.Message, "The container exited with a non-zero exit code."),
 					Recommendation: "Review the application logs and fix the cause of the unexpected exit code.",
 					Severity:       "Warning",
@@ -112,4 +120,11 @@ func messageOrDefault(message, defaultMessage string) string {
 		return message
 	}
 	return defaultMessage
+}
+
+func reasonOrDefault(reason, defaultReason string) string {
+	if reason != "" {
+		return reason
+	}
+	return defaultReason
 }

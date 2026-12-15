@@ -207,6 +207,11 @@ func main() {
 	ctx := ctrl.SetupSignalHandler()
 	apiServer := internalapi.NewServer(mgr.GetClient(), apiAddr)
 	go func() {
+		// Serve only once the cache has synced so early requests do not fail.
+		if !mgr.GetCache().WaitForCacheSync(ctx) {
+			setupLog.Error(nil, "Cache did not sync; API server not started")
+			return
+		}
 		setupLog.Info("Starting HealthReport API server", "address", apiAddr)
 		if err := apiServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			setupLog.Error(err, "Failed to run API server")

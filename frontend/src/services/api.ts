@@ -20,7 +20,7 @@ function normalizeReport(item: any, defaultNamespace?: string, defaultPodName?: 
   const pod = item?.podName || defaultPodName || '';
   return {
     metadata: {
-      name: item?.podName ? `${item.podName}-health` : pod,
+      name: pod,
       namespace: ns,
     },
     spec: { podName: pod },
