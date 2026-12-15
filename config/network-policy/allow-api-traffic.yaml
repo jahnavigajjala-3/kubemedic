@@ -1,0 +1,25 @@
+# Only the dashboard frontend may reach the HealthReport REST API (port 8080).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app.kubernetes.io/name: kubemedic
+    app.kubernetes.io/managed-by: kustomize
+  name: allow-api-traffic
+  namespace: system
+spec:
+  podSelector:
+    matchLabels:
+      control-plane: controller-manager
+      app.kubernetes.io/name: kubemedic
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+      - podSelector:
+          matchLabels:
+            app.kubernetes.io/name: kubemedic
+            app.kubernetes.io/component: frontend
+      ports:
+        - port: 8080
+          protocol: TCP
