@@ -236,13 +236,15 @@ func hasOwnerReference(owners []metav1.OwnerReference, pod *corev1.Pod) bool {
 }
 
 func healthReportStatusEquivalent(a, b observabilityv1alpha1.HealthReportStatus) bool {
-	left := a
-	right := b
+	left := *a.DeepCopy()
+	right := *b.DeepCopy()
 	left.LastUpdated = metav1.Time{}
 	right.LastUpdated = metav1.Time{}
-	if len(left.Conditions) > 0 && len(right.Conditions) > 0 {
-		left.Conditions[0].LastTransitionTime = metav1.Time{}
-		right.Conditions[0].LastTransitionTime = metav1.Time{}
+	for i := range left.Conditions {
+		left.Conditions[i].LastTransitionTime = metav1.Time{}
+	}
+	for i := range right.Conditions {
+		right.Conditions[i].LastTransitionTime = metav1.Time{}
 	}
 	return reflect.DeepEqual(left, right)
 }
