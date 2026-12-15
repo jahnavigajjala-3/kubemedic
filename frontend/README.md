@@ -24,7 +24,7 @@ The dev server starts at `http://localhost:5173`.
 | Variable | Default | Description |
 |---|---|---|
 | `VITE_USE_MOCK_API` | `true` | Set to `false` to use the real REST API |
-| `VITE_API_BASE_URL` | (empty) | Base URL for the KubeMedic API (e.g. `http://localhost:8080`) |
+| `VITE_API_BASE_URL` | (empty) | Base URL for the KubeMedic API. Leave empty for same-origin: `npm run dev` proxies `/api` to `localhost:8080` and the container image proxies it to `API_UPSTREAM` |
 
 ## Mock Mode
 

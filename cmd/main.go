@@ -23,6 +23,7 @@ import (
 	"flag"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
@@ -67,6 +68,7 @@ func main() {
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var apiAddr string
+	var apiAllowedOrigins string
 	var tlsOpts []func(*tls.Config)
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
@@ -86,8 +88,10 @@ func main() {
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
 	flag.StringVar(&apiAddr, "api-bind-address", ":8080", "The address the HealthReport HTTP API binds to.")
+	flag.StringVar(&apiAllowedOrigins, "api-allowed-origins", "",
+		"Comma-separated origins allowed to call the HealthReport API cross-origin. Empty disables CORS; use * to allow any.")
 	opts := zap.Options{
-		Development: true,
+		Development: false,
 	}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -206,6 +210,11 @@ func main() {
 	// Start the HealthReport REST API in parallel with the controller manager.
 	ctx := ctrl.SetupSignalHandler()
 	apiServer := internalapi.NewServer(mgr.GetClient(), apiAddr)
+	for origin := range strings.SplitSeq(apiAllowedOrigins, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			apiServer.AllowedOrigins = append(apiServer.AllowedOrigins, origin)
+		}
+	}
 	go func() {
 		// Serve only once the cache has synced so early requests do not fail.
 		if !mgr.GetCache().WaitForCacheSync(ctx) {
