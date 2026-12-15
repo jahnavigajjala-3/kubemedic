@@ -210,7 +210,7 @@ func main() {
 	// Start the HealthReport REST API in parallel with the controller manager.
 	ctx := ctrl.SetupSignalHandler()
 	apiServer := internalapi.NewServer(mgr.GetClient(), apiAddr)
-	for _, origin := range strings.Split(apiAllowedOrigins, ",") {
+	for origin := range strings.SplitSeq(apiAllowedOrigins, ",") {
 		if origin = strings.TrimSpace(origin); origin != "" {
 			apiServer.AllowedOrigins = append(apiServer.AllowedOrigins, origin)
 		}
