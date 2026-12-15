@@ -286,6 +286,7 @@ func healthReportStatusEquivalent(a, b observabilityv1alpha1.HealthReportStatus)
 func (r *HealthReportReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&corev1.Pod{}).
+		Owns(&observabilityv1alpha1.HealthReport{}).
 		Named("healthreport").
 		Complete(r)
 }
