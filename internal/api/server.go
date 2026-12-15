@@ -40,7 +40,10 @@ type errorResponse struct {
 
 type Server struct {
 	Client client.Reader
-	server *http.Server
+	// AllowedOrigins lists origins permitted to call the API cross-origin.
+	// Empty (the default) sends no CORS headers; "*" allows any origin.
+	AllowedOrigins []string
+	server         *http.Server
 }
 
 func NewServer(c client.Reader, addr string) *Server {
@@ -58,7 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/healthreports", s.handleHealthReports)
 	mux.HandleFunc("/api/healthreports/", s.handleHealthReportByName)
-	return withCORS(mux)
+	return s.withCORS(mux)
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
@@ -185,15 +188,30 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	}
 }
 
-func withCORS(next http.Handler) http.Handler {
+func (s *Server) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if origin := s.allowedOrigin(r.Header.Get("Origin")); origin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			w.Header().Add("Vary", "Origin")
+		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) allowedOrigin(origin string) string {
+	for _, allowed := range s.AllowedOrigins {
+		if allowed == "*" {
+			return "*"
+		}
+		if origin != "" && allowed == origin {
+			return origin
+		}
+	}
+	return ""
 }

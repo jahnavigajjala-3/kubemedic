@@ -178,23 +178,34 @@ func TestHealthReportsClientErrorProduces500(t *testing.T) {
 }
 
 func TestHealthReportHandlerCors(t *testing.T) {
-	scheme := runtime.NewScheme()
-	if err := observabilityv1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatalf("add scheme: %v", err)
+	cases := []struct {
+		name    string
+		allowed []string
+		origin  string
+		want    string
+	}{
+		{"default sends no CORS headers", nil, "http://ui.example", ""},
+		{"wildcard allows any origin", []string{"*"}, "http://ui.example", "*"},
+		{"listed origin is echoed", []string{"http://ui.example"}, "http://ui.example", "http://ui.example"},
+		{"unlisted origin is rejected", []string{"http://ui.example"}, "http://evil.example", ""},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := NewServer(nil, ":8080")
+			server.AllowedOrigins = tc.allowed
 
-	fakeClient := fake.NewClientBuilder().WithScheme(scheme).Build()
-	server := NewServer(fakeClient, ":8080")
+			req := httptest.NewRequest(http.MethodOptions, "/api/healthreports", nil)
+			req.Header.Set("Origin", tc.origin)
+			res := httptest.NewRecorder()
+			server.Handler().ServeHTTP(res, req)
 
-	req := httptest.NewRequest(http.MethodOptions, "/api/healthreports", nil)
-	res := httptest.NewRecorder()
-	server.Handler().ServeHTTP(res, req)
-
-	if res.Code != http.StatusNoContent {
-		t.Fatalf("expected 204 status, got %d: %s", res.Code, res.Body.String())
-	}
-	if got := res.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Fatalf("expected CORS origin *, got %q", got)
+			if res.Code != http.StatusNoContent {
+				t.Fatalf("expected 204 status, got %d", res.Code)
+			}
+			if got := res.Header().Get("Access-Control-Allow-Origin"); got != tc.want {
+				t.Fatalf("expected CORS origin %q, got %q", tc.want, got)
+			}
+		})
 	}
 }
 
