@@ -91,7 +91,7 @@ func main() {
 	flag.StringVar(&apiAllowedOrigins, "api-allowed-origins", "",
 		"Comma-separated origins allowed to call the HealthReport API cross-origin. Empty disables CORS; use * to allow any.")
 	opts := zap.Options{
-		Development: true,
+		Development: false,
 	}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
