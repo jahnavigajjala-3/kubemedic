@@ -216,14 +216,10 @@ func buildHealthReportStatus(pod *corev1.Pod, diagnosis *Diagnosis) observabilit
 
 	restartCount := int32(0)
 	for _, container := range pod.Status.InitContainerStatuses {
-		if container.RestartCount > restartCount {
-			restartCount = container.RestartCount
-		}
+		restartCount += container.RestartCount
 	}
 	for _, container := range pod.Status.ContainerStatuses {
-		if container.RestartCount > restartCount {
-			restartCount = container.RestartCount
-		}
+		restartCount += container.RestartCount
 	}
 	status.RestartCount = restartCount
 	status.LastUpdated = metav1.Now()

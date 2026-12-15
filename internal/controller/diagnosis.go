@@ -16,6 +16,14 @@ func diagnoseContainer(container corev1.ContainerStatus) *Diagnosis {
 		waiting := container.State.Waiting
 		switch waiting.Reason {
 		case "CrashLoopBackOff":
+			if last := container.LastTerminationState.Terminated; last != nil && last.Reason == "OOMKilled" {
+				return &Diagnosis{
+					Reason:         waiting.Reason,
+					Message:        "The container is crash looping because it was OOMKilled after exceeding its memory limit.",
+					Recommendation: "Increase the container memory limit or investigate memory pressure and optimize memory usage.",
+					Severity:       "Critical",
+				}
+			}
 			return &Diagnosis{
 				Reason:         waiting.Reason,
 				Message:        messageOrDefault(waiting.Message, "Container is restarting repeatedly and has not become healthy."),
